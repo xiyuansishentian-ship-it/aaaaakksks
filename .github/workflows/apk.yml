@@ -93,6 +93,13 @@ jobs:
               }
           }
           EOF
+      - name: Icon
+        run: |
+          if [ -f icon.png ]; then
+            mkdir -p android/app/src/main/res/drawable
+            cp icon.png android/app/src/main/res/drawable/icon.png
+            sed -i 's|<application |<application android:icon="@drawable/icon" |' android/app/src/main/AndroidManifest.xml
+          fi
       - name: Build
         run: gradle -p android assembleDebug
       - uses: actions/upload-artifact@v4
