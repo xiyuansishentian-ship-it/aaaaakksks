@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>manifestメーカー</title>
+<style>
+:root{color-scheme:light;--bg:#eef1ea;--fg:#1d2b1f;--box:#fff;--line:#7d9678;--go:#2f7d46}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#161d17;--fg:#e6efe3;--box:#222c23;--line:#566a53}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:720px;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+label{display:block;margin:10px 0 4px;font-weight:700}
+label.c{font-weight:400}
+input:not([type=checkbox]),textarea{width:100%;padding:10px;font:inherit;background:var(--box);color:var(--fg);border:2px solid var(--line);border-radius:4px}
+textarea{font:13px monospace;height:320px;white-space:pre}
+button{font:inherit;font-weight:700;padding:10px 16px;margin:8px 8px 0 0;border:0;border-radius:4px;background:var(--go);color:#fff}
+h2{font-size:1.1rem;margin:24px 0 6px}
+</style>
+</head>
+<body>
+<h1>manifestメーカー</h1>
+<label for="name">パック名</label><input id="name" value="My Addon">
+<label for="desc">説明</label><input id="desc" value="">
+<label for="engine">min_engine_version</label><input id="engine" value="1.26.50">
+<label class="c"><input type="checkbox" id="script"> スクリプト（scripts/main.js）を使う</label>
+<label for="server">@minecraft/server のバージョン</label><input id="server" value="2.11.0">
+<label class="c"><input type="checkbox" id="ui"> フォーム画面（server-ui）も使う</label>
+<label for="uiv">@minecraft/server-ui のバージョン</label><input id="uiv" value="2.3.0">
+<button id="make">UUIDを作り直す</button>
+<p id="msg" role="status"></p>
+
+<h2>ビヘイビアパック（BP/manifest.json）</h2>
+<textarea id="bp" readonly></textarea>
+<button data-copy="bp">コピー</button><button data-save="bp">保存</button>
+<h2>リソースパック（RP/manifest.json）</h2>
+<textarea id="rp" readonly></textarea>
+<button data-copy="rp">コピー</button><button data-save="rp">保存</button>
+
+<script>
+const $=id=>document.getElementById(id);
+const uuid=()=>"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
+let ids;
+const newIds=()=>ids=[uuid(),uuid(),uuid(),uuid(),uuid()];
+function render(){
+  const engine=$("engine").value.trim().split(".").map(Number);
+  if(engine.length!==3||engine.some(n=>!Number.isInteger(n))){$("msg").textContent="min_engine_versionは 1.26.50 の形で入れてね";$("bp").value=$("rp").value="";return}
+  $("msg").textContent="";
+  const v=[1,0,0];
+  const head=(suffix,id)=>({name:$("name").value+suffix,description:$("desc").value,uuid:id,version:v,min_engine_version:engine});
+  const bp={format_version:2,header:head(" BP",ids[0]),modules:[{type:"data",uuid:ids[1],version:v}],dependencies:[{uuid:ids[2],version:v}]};
+  if($("script").checked){
+    bp.modules.push({type:"script",language:"javascript",uuid:ids[4],version:v,entry:"scripts/main.js"});
+    bp.dependencies.push({module_name:"@minecraft/server",version:$("server").value.trim()});
+    if($("ui").checked)bp.dependencies.push({module_name:"@minecraft/server-ui",version:$("uiv").value.trim()});
+  }
+  const rp={format_version:2,header:head(" RP",ids[2]),modules:[{type:"resources",uuid:ids[3],version:v}]};
+  $("bp").value=JSON.stringify(bp,null,2);
+  $("rp").value=JSON.stringify(rp,null,2);
+}
+document.addEventListener("input",render);
+$("make").onclick=()=>{newIds();render()};
+document.addEventListener("click",async e=>{
+  const c=e.target.dataset.copy,s=e.target.dataset.save;
+  if(window.App){
+    if(c)App.copy($(c).value);
+    if(s&&$(s).value)App.save($(s).value,s+"_manifest.json");
+    return;
+  }
+  if(c){
+    try{await navigator.clipboard.writeText($(c).value);$("msg").textContent="コピーした！";e.target.textContent="コピーした！";setTimeout(()=>e.target.textContent="コピー",1200)}
+    catch(_){$(c).select();$("msg").textContent="長押しでコピーしてね"}
+  }
+  if(s&&$(s).value){
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([$(s).value],{type:"application/json"}));
+    a.download="manifest.json";a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
+});
+newIds();render();
+</script>
+</body>
+</html>
